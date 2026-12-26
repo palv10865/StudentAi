@@ -35,6 +35,40 @@ const App = {
   recognition: null,
   synth: window.speechSynthesis,
   pdfDoc: null,
+  libraryPdfDocument: null,
+  libraryCurrentFile: '',
+  libraryCurrentPage: 1,
+  libraryPdfText: '',
+  libraryChatHistory: [],
+  libraryIsSending: false,
+  libraryLoadToken: 0,
+  libraryRenderToken: 0,
+  libraryRenderTask: null,
+  libraryDocuments: [
+    'Centroid Sol Dayal.pdf',
+    'EM1_IAT2_Handwritten_Solutions.pdf',
+    'Engineering Mechanics IAT2 Simplified Solutions.pdf',
+    'Engineering Physics 1 Notes by Rajiv Gandhi College.pdf',
+    'Engineering_Mechanics_IAT2_Handwritten_Solutions.pdf',
+    'Engineering_Mechanics_IAT-I_Solutions.pdf',
+    'Engineering_Mechanics_Solutions_Handwritten.pdf',
+    'Engineering_Physics_IAT-II_Handwritten_Solutions.pdf',
+    'Engineering_Physics_IAT1_StepByStep.pdf',
+    'Equilibrium_sol._Dayal-1.pdf',
+    'F.Y.B.Tech_inComputer_Science_Engineering_Cyber_Security (1).pdf',
+    'FE_Question_Papers_Typed_with_Diagrams.pdf',
+    'Friction sol Dayal.pdf',
+    'IMP_Sol_Dayal-2.pdf',
+    'Kinem_of_Part_Sol_Dayal.pdf',
+    'Kinematics of RB ICR Sol Dayal-1.pdf',
+    'Mathematics_IAT_I_Complete_Solutions.pdf',
+    'PCE-I_IAT-II_Handwritten_Solutions.pdf',
+    'Resultant solution Dayal.pdf',
+    'SPA_IAT_Solutions_Modules_I-III.pdf',
+    'SPA_IAT2_Handwritten_Notes.pdf',
+    'Space forces Sol Dayal.pdf',
+    'WEP Sol Dayal-1.pdf'
+  ],
   cameraStream: null,
 
   init() {
@@ -360,6 +394,17 @@ const App = {
       this.importSyllabus(e.target.files[0]);
     });
 
+    document.getElementById('library-search')?.addEventListener('input', (e) => {
+      this.renderLibraryDocumentList(e.target.value);
+    });
+
+    document.getElementById('library-ai-input')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        this.askAboutLibraryDocument();
+      }
+    });
+
     document.getElementById('tool-search')?.addEventListener('input', (e) => {
       const query = e.target.value.trim().toLowerCase();
       document.querySelectorAll('.study-hub-card').forEach(card => {
@@ -449,6 +494,7 @@ const App = {
       dashboard: 'Study Hub',
       chat: 'AI Chat',
       history: 'Chat History',
+      documents: 'Document Library',
       flashcards: 'Flashcards',
       quiz: 'Quiz Mode',
       notes: 'Notes Summarizer',
@@ -469,12 +515,234 @@ const App = {
 
     // Section-specific init
     if (section === 'dashboard') this.renderDashboard();
+    if (section === 'documents') this.renderLibraryDocumentList();
     if (section === 'formulas') this.renderFormulas();
     if (section === 'curriculum') this.renderCurriculum();
     if (section === 'periodic') this.renderPeriodicTable();
     if (section === 'converter') this.initConverter();
     if (section === 'logic') this.renderLogicGate();
     this.closeMobileSidebar();
+  },
+
+  renderLibraryDocumentList(query = document.getElementById('library-search')?.value || '') {
+    const list = document.getElementById('library-document-list');
+    if (!list) return;
+    const normalizedQuery = query.trim().toLowerCase();
+    const documents = this.libraryDocuments.filter(filename => filename.replace(/[_-]+/g, ' ').toLowerCase().includes(normalizedQuery));
+    list.innerHTML = documents.length
+      ? documents.map(filename => {
+          const title = filename.replace(/\.pdf$/i, '').replace(/_/g, ' ');
+          return `<button class="document-list-item${filename === this.libraryCurrentFile ? ' active' : ''}" type="button" data-document-name="${this.escapeHtmlAttribute(filename)}" onclick="App.openLibraryDocument(this.dataset.documentName)">
+            <span class="document-list-icon" aria-hidden="true">📄</span>
+            <span class="document-list-title">${this.escapeHtml(title)}</span>
+          </button>`;
+        }).join('')
+      : '<p class="document-list-empty">No PDFs match your search.</p>';
+  },
+
+  async openLibraryDocument(filename) {
+    if (!this.libraryDocuments.includes(filename)) {
+      showToast('That document is not in the study library.', 'error');
+      return;
+    }
+
+    const loadToken = ++this.libraryLoadToken;
+    this.libraryRenderToken++;
+    if (this.libraryRenderTask) {
+      this.libraryRenderTask.cancel();
+      this.libraryRenderTask = null;
+    }
+    const previousDocument = this.libraryPdfDocument;
+    this.libraryPdfDocument = null;
+    this.libraryCurrentFile = filename;
+    this.libraryCurrentPage = 1;
+    this.libraryPdfText = '';
+    this.libraryChatHistory = [];
+    this.renderLibraryDocumentList();
+
+    const title = filename.replace(/\.pdf$/i, '').replace(/_/g, ' ');
+    document.getElementById('library-document-title').textContent = title;
+    document.getElementById('library-ai-document').textContent = title;
+    document.getElementById('library-page-label').textContent = 'Loading PDF...';
+    document.getElementById('library-pdf-empty').textContent = 'Opening document...';
+    document.getElementById('library-pdf-empty').hidden = false;
+    document.getElementById('library-pdf-canvas').hidden = true;
+    document.getElementById('library-download').href = `library/${encodeURIComponent(filename)}`;
+    document.getElementById('library-download').hidden = false;
+    document.getElementById('library-prev-page').disabled = true;
+    document.getElementById('library-next-page').disabled = true;
+    document.getElementById('library-ai-send').disabled = true;
+    document.getElementById('library-chat-messages').innerHTML = '<div class="library-chat-empty">Loading this document for AI study help...</div>';
+    showToast('Opening PDF...', 'info');
+
+    try {
+      if (previousDocument) await previousDocument.destroy();
+        const pdfjsLib = window.pdfjsLib || await window.pdfjsReady;
+      if (!pdfjsLib) throw new Error('The PDF reader could not be loaded. Please reload the app.');
+      const pdf = await pdfjsLib.getDocument({ url: `library/${encodeURIComponent(filename)}` }).promise;
+      if (loadToken !== this.libraryLoadToken) {
+        await pdf.destroy();
+        return;
+      }
+
+      this.libraryPdfDocument = pdf;
+      this.libraryCurrentPage = 1;
+      await this.renderLibraryPage();
+      if (loadToken !== this.libraryLoadToken) return;
+
+      const textPages = [];
+      let characterCount = 0;
+      const maxCharacters = 16000;
+      const maxPages = Math.min(pdf.numPages, 20);
+      for (let pageNumber = 1; pageNumber <= maxPages && characterCount < maxCharacters; pageNumber++) {
+        const page = await pdf.getPage(pageNumber);
+        const content = await page.getTextContent();
+        const pageText = content.items.map(item => typeof item.str === 'string' ? item.str : '').join(' ').trim();
+        if (pageText) {
+          const excerpt = pageText.slice(0, maxCharacters - characterCount);
+          textPages.push(`[PDF PAGE ${pageNumber}]\n${excerpt}`);
+          characterCount += excerpt.length;
+        }
+      }
+      if (loadToken !== this.libraryLoadToken) return;
+      this.libraryPdfText = textPages.join('\n\n');
+      document.getElementById('library-chat-messages').innerHTML = this.libraryPdfText
+        ? '<div class="library-chat-empty">Ask for an explanation, summary, or help solving a question from this PDF. The visible page is also shared for diagrams.</div>'
+        : '<div class="library-chat-empty">This PDF has scanned pages. The AI can still inspect the visible page when you ask a question.</div>';
+      document.getElementById('library-ai-send').disabled = false;
+      showToast(`PDF opened: ${pdf.numPages} pages`, 'success');
+    } catch (error) {
+      if (loadToken !== this.libraryLoadToken) return;
+      console.error('Unable to open study PDF:', error);
+      document.getElementById('library-pdf-empty').textContent = `Could not open this PDF: ${error.message}`;
+      document.getElementById('library-page-label').textContent = 'PDF unavailable';
+      document.getElementById('library-ai-document').textContent = 'Could not load this document';
+      document.getElementById('library-ai-send').disabled = true;
+      showToast(`Could not open PDF: ${error.message}`, 'error');
+    }
+  },
+
+  async renderLibraryPage() {
+    const pdf = this.libraryPdfDocument;
+    if (!pdf) return;
+    if (this.libraryRenderTask) this.libraryRenderTask.cancel();
+    const renderToken = ++this.libraryRenderToken;
+    const canvas = document.getElementById('library-pdf-canvas');
+    const context = canvas.getContext('2d');
+    try {
+      const page = await pdf.getPage(this.libraryCurrentPage);
+      if (renderToken !== this.libraryRenderToken) return;
+      const baseViewport = page.getViewport({ scale: 1 });
+      const readerWidth = Math.max(320, document.getElementById('library-pdf-reader').clientWidth - 32);
+      const scale = Math.min(1.5, readerWidth / baseViewport.width);
+      const outputScale = Math.min(window.devicePixelRatio || 1, 1.5);
+      const viewport = page.getViewport({ scale: scale * outputScale });
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      canvas.style.width = `${Math.ceil(viewport.width / outputScale)}px`;
+      canvas.hidden = false;
+      document.getElementById('library-pdf-empty').hidden = true;
+
+      const renderTask = page.render({ canvasContext: context, viewport });
+      this.libraryRenderTask = renderTask;
+      await renderTask.promise;
+      if (renderToken !== this.libraryRenderToken) return;
+      document.getElementById('library-page-label').textContent = `Page ${this.libraryCurrentPage} / ${pdf.numPages}`;
+      document.getElementById('library-prev-page').disabled = this.libraryCurrentPage <= 1;
+      document.getElementById('library-next-page').disabled = this.libraryCurrentPage >= pdf.numPages;
+      this.libraryRenderTask = null;
+    } catch (error) {
+      if (renderToken !== this.libraryRenderToken) return;
+      if (error.name === 'RenderingCancelledException') return;
+      console.error('Unable to render PDF page:', error);
+      document.getElementById('library-pdf-empty').textContent = `Could not render this PDF page: ${error.message}`;
+      document.getElementById('library-pdf-empty').hidden = false;
+      canvas.hidden = true;
+      showToast(`Could not render PDF page: ${error.message}`, 'error');
+    }
+  },
+
+  async changeLibraryPage(offset) {
+    if (!this.libraryPdfDocument) return;
+    const nextPage = this.libraryCurrentPage + offset;
+    if (nextPage < 1 || nextPage > this.libraryPdfDocument.numPages) return;
+    this.libraryCurrentPage = nextPage;
+    await this.renderLibraryPage();
+  },
+
+  appendLibraryChatMessage(role, content) {
+    const container = document.getElementById('library-chat-messages');
+    container.querySelector('.library-chat-empty')?.remove();
+    const message = document.createElement('div');
+    message.className = `library-chat-message ${role}`;
+    const text = document.createElement('div');
+    text.className = 'library-chat-message-text';
+    if (role === 'assistant') {
+      text.innerHTML = this.renderMarkdown(content);
+      this.renderMath(text);
+    } else {
+      text.textContent = content;
+    }
+    message.appendChild(text);
+    container.appendChild(message);
+    container.scrollTop = container.scrollHeight;
+    return text;
+  },
+
+  async askAboutLibraryDocument() {
+    const input = document.getElementById('library-ai-input');
+    const question = input.value.trim();
+    if (!question || this.libraryIsSending) return;
+    if (!this.libraryPdfDocument) {
+      showToast('Open a PDF before asking the AI about it.', 'error');
+      return;
+    }
+    const pageCanvas = document.getElementById('library-pdf-canvas');
+    if (!this.libraryPdfText.trim() && (pageCanvas.hidden || !pageCanvas.width || !pageCanvas.height)) {
+      showToast('This PDF has no readable text or rendered page to share with the AI.', 'error');
+      return;
+    }
+
+    const loadToken = this.libraryLoadToken;
+    const userContent = `Document: ${this.libraryCurrentFile}\nPage: ${this.libraryCurrentPage}\nQuestion: ${question}`;
+    this.libraryChatHistory.push({ role: 'user', content: userContent });
+    this.appendLibraryChatMessage('user', question);
+    input.value = '';
+    this.libraryIsSending = true;
+    document.getElementById('library-ai-send').disabled = true;
+    const answer = this.appendLibraryChatMessage('assistant', 'Thinking...');
+    try {
+      const pageImage = pageCanvas.hidden ? null : {
+        base64: pageCanvas.toDataURL('image/jpeg', 0.78).split(',')[1],
+        mimeType: 'image/jpeg'
+      };
+      const response = await NvidiaAPI.streamMessage(
+        this.libraryChatHistory,
+        pageImage,
+        this.libraryPdfText,
+        (chunk, full) => {
+          if (loadToken !== this.libraryLoadToken) return;
+          answer.innerHTML = this.renderMarkdown(full);
+          this.renderMath(answer);
+        }
+      );
+      if (loadToken === this.libraryLoadToken) {
+        this.libraryChatHistory.push({ role: 'assistant', content: response });
+        answer.innerHTML = this.renderMarkdown(response);
+        this.renderMath(answer);
+      }
+    } catch (error) {
+      if (loadToken === this.libraryLoadToken) {
+        answer.textContent = `AI request failed: ${error.message}`;
+        showToast(`AI request failed: ${error.message}`, 'error');
+      }
+    } finally {
+      this.libraryIsSending = false;
+      if (loadToken === this.libraryLoadToken) {
+        document.getElementById('library-ai-send').disabled = !this.libraryPdfDocument;
+        document.getElementById('library-chat-messages').scrollTop = document.getElementById('library-chat-messages').scrollHeight;
+      }
+    }
   },
 
   toggleSidebar() {

@@ -19,6 +19,7 @@ If the website is unavailable, enable **Settings → Pages → Build and deploym
 - Expand supported SLRTCE course topics and build self-study guides with learning goals, prerequisites, worked examples, practice questions, and revision plans; general guidance is clearly distinguished from imported official syllabus content
 - Downloadable flashcards, mind maps, summaries, full formula books, and individual formula topic sheets
 - AI tutor with step-by-step explanations, image/PDF questions, generated quizzes, flashcards, summaries, and mind maps
+- Offline library of 23 course PDFs with an in-app reader and a side-by-side AI tutor for document questions
 - Hands-free voice chat with speech-to-text, spoken answers, selectable English device voices, adjustable pitch and pace, and calm or warm delivery styles
 - Camera capture in a live in-app preview, alongside a separate photo-library upload option
 - Offline calculator, graph plotter, unit converter, formula sheets, periodic table, logic gates, focus timer, GPA calculator, Ohm's law workbench, resistor-network calculator, resistor decoder, RC time-constant calculator, and binary/octal/decimal/hex converter

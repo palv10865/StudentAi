@@ -10,6 +10,9 @@ def prepareWebAssets = tasks.register('prepareWebAssets', Copy) {
     from(rootProject.file('../vendor')) {
         into 'vendor'
     }
+    from(rootProject.file('../library')) {
+        into 'library'
+    }
     into(webAssetsDirectory)
 }
 

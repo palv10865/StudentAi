@@ -16,10 +16,12 @@
   <script src="vendor/highlight.js/highlight.min.js"></script>
   <script src="vendor/chart.js/chart.umd.js"></script>
   <script src="vendor/html2canvas/html2canvas.min.js"></script>
-  <script type="module">
-    import * as pdfjsLib from './vendor/pdfjs/pdf.min.js';
-    pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdfjs/pdf.worker.min.js', import.meta.url).toString();
-    window.pdfjsLib = pdfjsLib;
+  <script>
+    window.pdfjsReady = import('./vendor/pdfjs/pdf.min.js').then((pdfjsLib) => {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdfjs/pdf.worker.min.js', document.baseURI).toString();
+      window.pdfjsLib = pdfjsLib;
+      return pdfjsLib;
+    });
   </script>
 
   <link rel="stylesheet" href="styles.css">
@@ -54,6 +56,10 @@
       <div class="nav-item" data-section="history" onclick="App.showSection('history')">
         <span class="nav-icon">🕐</span>
         <span class="nav-label">History</span>
+      </div>
+      <div class="nav-item" data-section="documents" onclick="App.showSection('documents')">
+        <span class="nav-icon">📚</span>
+        <span class="nav-label">Document Library</span>
       </div>
 
       <!-- Study Tools -->
@@ -178,6 +184,7 @@
           <button class="study-hub-card" data-tool-card="ai chat tutor questions image pdf" onclick="App.showSection('chat')"><span>💬</span><strong>AI Tutor</strong><small>Ask questions, attach a photo or PDF, and get explanations.</small></button>
           <button class="study-hub-card" data-tool-card="voice chat hands free microphone speech speaking listening" onclick="App.showSection('chat');App.toggleVoiceChat()"><span>🎙️</span><strong>Hands-free Voice Chat</strong><small>Speak naturally, hear answers aloud, and continue by voice.</small></button>
           <button class="study-hub-card" data-tool-card="chat history saved conversations" onclick="App.showSection('history')"><span>🕐</span><strong>Chat History</strong><small>Open saved conversations and recent questions.</small></button>
+          <button class="study-hub-card" data-tool-card="documents pdf library notes solutions question papers" onclick="App.showSection('documents')"><span>📚</span><strong>Document Library</strong><small>Read course PDFs and ask the AI tutor about them side by side.</small></button>
           <button class="study-hub-card" data-tool-card="flashcards generate download remember" onclick="App.showSection('flashcards')"><span>🃏</span><strong>Flashcards</strong><small>Generate, review, and download topic cards.</small></button>
           <button class="study-hub-card" data-tool-card="quiz exam mcq practice" onclick="App.showSection('quiz')"><span>🎯</span><strong>Quiz & Exam Practice</strong><small>Create multiple-choice practice questions.</small></button>
           <button class="study-hub-card" data-tool-card="notes summarize summary" onclick="App.showSection('notes')"><span>📝</span><strong>Notes Summarizer</strong><small>Turn lecture notes into a concise study summary.</small></button>
@@ -256,6 +263,49 @@
           <button class="btn btn-danger" onclick="App.clearHistory()">🗑️ Clear recent questions</button>
         </div>
         <div class="history-list" id="history-list"></div>
+      </div>
+    </section>
+
+    <!-- ============ DOCUMENT LIBRARY ============ -->
+    <section id="documents-section" class="section">
+      <div class="section-header">
+        <h2>📚 Document Library</h2>
+        <p>Browse your study PDFs and ask BTech AI about the selected document.</p>
+      </div>
+      <div class="document-workspace">
+        <aside class="document-list-panel" aria-label="Study documents">
+          <label for="library-search">Find a document</label>
+          <input id="library-search" class="form-input" type="search" placeholder="Search PDFs...">
+          <div id="library-document-list" class="document-list"></div>
+        </aside>
+        <main class="document-reader-panel">
+          <div class="document-toolbar">
+            <h3 id="library-document-title">Choose a PDF</h3>
+            <div class="document-page-controls">
+              <a id="library-download" class="btn btn-secondary" hidden download>⬇️ PDF</a>
+              <button id="library-prev-page" class="btn btn-secondary" type="button" onclick="App.changeLibraryPage(-1)" disabled>←</button>
+              <span id="library-page-label">Page — / —</span>
+              <button id="library-next-page" class="btn btn-secondary" type="button" onclick="App.changeLibraryPage(1)" disabled>→</button>
+            </div>
+          </div>
+          <div id="library-pdf-reader" class="pdf-reader">
+            <div id="library-pdf-empty" class="pdf-reader-empty">Select a document to open it here.</div>
+            <canvas id="library-pdf-canvas" hidden aria-label="PDF page"></canvas>
+          </div>
+        </main>
+        <aside class="document-ai-panel" aria-label="AI document assistant">
+          <div class="document-ai-heading">
+            <span class="document-ai-icon">🤖</span>
+            <div><h3>AI Study Help</h3><p id="library-ai-document">Select a PDF to get started</p></div>
+          </div>
+          <div id="library-chat-messages" class="library-chat-messages" aria-live="polite">
+            <div class="library-chat-empty">Choose a document, then ask for an explanation, summary, or solution.</div>
+          </div>
+          <div class="library-ai-composer">
+            <textarea id="library-ai-input" rows="2" placeholder="Ask about this document..." aria-label="Ask about this document"></textarea>
+            <button id="library-ai-send" class="btn btn-primary" type="button" onclick="App.askAboutLibraryDocument()" disabled>Ask AI ➤</button>
+          </div>
+        </aside>
       </div>
     </section>
 

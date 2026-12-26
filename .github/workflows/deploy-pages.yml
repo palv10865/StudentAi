@@ -29,9 +29,10 @@ jobs:
 
       - name: Stage website files
         run: |
-          mkdir -p dist/vendor
+          mkdir -p dist/vendor dist/library
           cp index.html styles.css app.js nvidia.js subjects.js tools.js .nojekyll dist/
           cp -R vendor/. dist/vendor/
+          cp -R library/. dist/library/
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3

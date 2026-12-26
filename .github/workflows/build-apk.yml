@@ -96,6 +96,12 @@ jobs:
               exit 1
             }
           done
+          for asset in library/*.pdf; do
+            unzip -Z1 "$APK_PATH" | grep -Fqx "assets/$asset" || {
+              echo "Missing bundled study document: $asset"
+              exit 1
+            }
+          done
 
       - name: Upload APK to GitHub Releases
         uses: softprops/action-gh-release@v2
