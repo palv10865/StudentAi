@@ -319,13 +319,13 @@ const App = {
   },
 
   saveApiKey() {
-    const key = document.getElementById('modal-api-key').value.trim();
-    if (key) {
+    const key = NvidiaAPI.normalizeApiKey(document.getElementById('modal-api-key').value);
+    if (NvidiaAPI.isValidApiKeyFormat(key)) {
       localStorage.setItem('nvidia_api_key', key);
       this.hideApiKeyModal();
       showToast('API key saved successfully!', 'success');
     } else {
-      showToast('Please enter a valid API key', 'error');
+      showToast('Enter the NVIDIA API key starting with "nvapi-" (paste the key only, without "Bearer ").', 'error');
     }
   },
 
@@ -2407,7 +2407,7 @@ const App = {
 
   // ============ SETTINGS ============
   saveSettings() {
-    const apiKey = document.getElementById('settings-api-key')?.value.trim();
+    const apiKey = NvidiaAPI.normalizeApiKey(document.getElementById('settings-api-key')?.value);
     const model = document.getElementById('settings-model')?.value;
     const studyMemory = document.getElementById('study-memory')?.value.trim() || '';
     const voiceStyle = document.getElementById('voice-style-setting')?.value || '';
@@ -2421,6 +2421,10 @@ const App = {
     }
 
     if (apiKey) {
+      if (!NvidiaAPI.isValidApiKeyFormat(apiKey)) {
+        showToast('Enter the NVIDIA API key starting with "nvapi-" (paste the key only, without "Bearer ").', 'error');
+        return;
+      }
       localStorage.setItem('nvidia_api_key', apiKey);
     }
     if (model) {

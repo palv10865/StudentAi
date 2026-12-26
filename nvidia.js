@@ -24,7 +24,22 @@ const NvidiaAPI = {
   },
 
   getApiKey() {
-    return localStorage.getItem('nvidia_api_key') || '';
+    return this.normalizeApiKey(localStorage.getItem('nvidia_api_key') || '');
+  },
+
+  normalizeApiKey(value) {
+    return typeof value === 'string' ? value.trim().replace(/^Bearer\s+/i, '').trim() : '';
+  },
+
+  isValidApiKeyFormat(apiKey) {
+    return /^nvapi-\S+$/i.test(apiKey);
+  },
+
+  formatApiError(message, fallback) {
+    if (/invalid.*(?:jws|jwe).*header/i.test(message)) {
+      return 'NVIDIA rejected the API key header. In Settings, enter the raw NVIDIA API key starting with "nvapi-" (do not include "Bearer ").';
+    }
+    return message || fallback;
   },
 
   getRequestHeaders(apiKey) {
@@ -85,13 +100,17 @@ const NvidiaAPI = {
   requireApiKey() {
     const key = this.getApiKey();
     if (!key) throw new Error('No API key set. Please add your NVIDIA API key in Settings.');
+    if (!this.isValidApiKeyFormat(key)) {
+      throw new Error('Invalid NVIDIA API key format. Enter the raw key starting with "nvapi-" and do not include "Bearer ".');
+    }
     return key;
   },
 
   async readError(response) {
     let data = {};
     try { data = await response.json(); } catch (error) { /* response was not JSON */ }
-    return data.error?.message || data.detail || `NVIDIA API error (${response.status}). Check your key, model access, and internet connection.`;
+    const message = data.error?.message || data.detail;
+    return this.formatApiError(message, `NVIDIA API error (${response.status}). Check your key, model access, and internet connection.`);
   },
 
   makeMessages(messages, imageData = null, pdfText = null) {
@@ -138,7 +157,8 @@ const NvidiaAPI = {
     if (status < 200 || status >= 300) {
       let data = {};
       try { data = JSON.parse(responseText); } catch (error) { /* non-JSON response */ }
-      request.reject(new Error(data.error?.message || data.detail || `NVIDIA API error (${status}). Check your key and model access.`));
+      const message = data.error?.message || data.detail;
+      request.reject(new Error(this.formatApiError(message, `NVIDIA API error (${status}). Check your key and model access.`)));
       return;
     }
     if (request.streaming) {
